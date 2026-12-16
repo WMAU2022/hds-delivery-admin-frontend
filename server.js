@@ -9,6 +9,32 @@ import { handleLogin, handleLogout, handleSession } from './api/_auth.js'
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist')
 const PORT = process.env.PORT || 3000
 
+// The page may call only this site and the backend API (keep in step with vercel.json)
+const BACKEND_ORIGIN = new URL(
+  process.env.VITE_API_URL || 'https://hds-delivery-admin-backend-production.up.railway.app'
+).origin
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    `connect-src 'self' ${BACKEND_ORIGIN}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; '),
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+}
+
 const routes = {
   '/api/auth/login': handleLogin,
   '/api/auth/logout': handleLogout,
@@ -39,10 +65,26 @@ function serveFile(res, file) {
 
 http
   .createServer((req, res) => {
-    const url = req.url.split('?')[0]
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value)
+
+    let url
+    try {
+      url = decodeURIComponent(req.url.split('?')[0])
+    } catch {
+      res.statusCode = 400
+      return res.end('Bad request')
+    }
 
     const handler = routes[url]
-    if (handler) return handler(req, res)
+    if (handler) {
+      return Promise.resolve()
+        .then(() => handler(req, res))
+        .catch((err) => {
+          console.error('Auth handler error:', err.message)
+          if (!res.headersSent) res.statusCode = 500
+          res.end()
+        })
+    }
 
     if (url.startsWith('/api/')) {
       res.statusCode = 404
@@ -50,8 +92,8 @@ http
     }
 
     // Static file if it exists, otherwise fall back to index.html (SPA routing)
-    const file = path.join(DIST, path.normalize(decodeURIComponent(url)))
-    if (file.startsWith(DIST) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+    const file = path.join(DIST, path.normalize(url))
+    if (file.startsWith(DIST + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
       return serveFile(res, file)
     }
     serveFile(res, path.join(DIST, 'index.html'))

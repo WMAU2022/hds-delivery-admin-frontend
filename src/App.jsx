@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import axios from 'axios'
-import api from './api'
+import api, { setAuthToken, setUnauthorizedHandler } from './api'
 import './App.css'
 import Login from './components/Login'
 import RegionsList from './components/RegionsList'
@@ -14,13 +14,25 @@ export default function App() {
   const [selectedRegionId, setSelectedRegionId] = useState(null)
   const [regions, setRegions] = useState([])
 
-  // Check for an existing login session
+  // Check for an existing login session (also gives the token for the backend API)
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setAuthToken(null)
+      setUser(null)
+    })
     axios
       .get('/api/auth/session')
-      .then((res) => setUser(res.data.username))
+      .then((res) => {
+        setAuthToken(res.data.token)
+        setUser(res.data.username)
+      })
       .catch(() => setUser(null))
   }, [])
+
+  function handleLogin({ username, token }) {
+    setAuthToken(token)
+    setUser(username)
+  }
 
   // Load regions for dropdowns once logged in
   useEffect(() => {
@@ -31,6 +43,7 @@ export default function App() {
     try {
       await axios.post('/api/auth/logout')
     } finally {
+      setAuthToken(null)
       setUser(null)
       setPage('regions')
       setSelectedRegionId(null)
@@ -69,7 +82,7 @@ export default function App() {
   }
 
   if (!user) {
-    return <Login onLogin={setUser} />
+    return <Login onLogin={handleLogin} />
   }
 
   return (

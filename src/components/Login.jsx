@@ -15,7 +15,7 @@ export default function Login({ onLogin }) {
     try {
       // Auth endpoints live on this site (Vercel functions), not the Railway backend
       const response = await axios.post('/api/auth/login', { username, password })
-      onLogin(response.data.username)
+      onLogin({ username: response.data.username, token: response.data.token })
     } catch (err) {
       setError(err.response?.data?.error || `Login failed: ${err.message}`)
     } finally {
