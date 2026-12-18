@@ -3,6 +3,7 @@ import api from '../api'
 
 export default function BlackoutDates() {
   const [blackoutDates, setBlackoutDates] = useState([])
+  const [regions, setRegions] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
@@ -14,11 +15,29 @@ export default function BlackoutDates() {
     start_date: '',
     end_date: '',
     reason: '',
+    region_id: '',
   })
 
   useEffect(() => {
     fetchBlackoutDates()
+    fetchRegions()
   }, [])
+
+  async function fetchRegions() {
+    try {
+      const response = await api.get('/regions')
+      setRegions(response.data.data || [])
+    } catch (err) {
+      // Non-fatal: the region dropdown just falls back to "All regions"
+      console.error('Failed to load regions:', err.message)
+    }
+  }
+
+  function regionName(regionId) {
+    if (!regionId) return null
+    const region = regions.find(r => r.id === regionId)
+    return region ? region.name : `Region ${regionId}`
+  }
 
   async function fetchBlackoutDates() {
     setLoading(true)
@@ -55,7 +74,7 @@ export default function BlackoutDates() {
       const created = response.data.data
       const createdDates = Array.isArray(created) ? created : created ? [created] : []
       setBlackoutDates([...createdDates, ...blackoutDates])
-      setNewBlackout({ start_date: '', end_date: '', reason: '' })
+      setNewBlackout({ start_date: '', end_date: '', reason: '', region_id: '' })
       setShowAddForm(false)
       setSuccess(`Blackout date(s) added (${createdDates.length} dates)`)
       setTimeout(() => setSuccess(null), 5000)
@@ -113,7 +132,7 @@ export default function BlackoutDates() {
     <div className="screen">
       <div className="screen-header">
         <h2>Screen 4: Blackout Dates</h2>
-        <p>Manage site-wide closure dates (applies to all regions)</p>
+        <p>Manage closure dates — site-wide or for a single region</p>
       </div>
 
       <div className="screen-body">
@@ -121,7 +140,7 @@ export default function BlackoutDates() {
         {success && <div className="success-message">✅ {success}</div>}
 
         <div className="info-box">
-          <strong>📌 Blackout Dates:</strong> Add closure periods (e.g., Christmas, maintenance). Customers won't be able to order for these dates.
+          <strong>📌 Blackout Dates:</strong> Add closure periods (e.g., Christmas, maintenance). Leave "Region" set to "All regions" for a site-wide closure, or pick one region to black it out there only. Customers won't be able to order for these dates.
         </div>
 
         <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
@@ -167,6 +186,9 @@ export default function BlackoutDates() {
                       {blackout.reason}
                     </p>
                   )}
+                  <p style={{ margin: '6px 0 0 0', fontSize: '12px', fontWeight: 600, color: blackout.region_id ? '#b8860b' : '#888' }}>
+                    {blackout.region_id ? `📍 ${regionName(blackout.region_id)}` : '🌐 All regions'}
+                  </p>
                 </div>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                   <button
@@ -202,7 +224,20 @@ export default function BlackoutDates() {
         ) : (
           <div style={{ background: '#fffacd', border: '2px solid #ffd700', borderRadius: '8px', padding: '20px', marginTop: '20px' }}>
             <strong style={{ color: '#b8860b', fontSize: '14px' }}>🚫 Add Blackout Date</strong>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '15px', marginTop: '15px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '15px', marginTop: '15px' }}>
+              <div>
+                <label style={{ display: 'block', fontWeight: '600', marginBottom: '6px', fontSize: '13px' }}>Region</label>
+                <select
+                  value={newBlackout.region_id}
+                  onChange={(e) => setNewBlackout({ ...newBlackout, region_id: e.target.value ? Number(e.target.value) : '' })}
+                  style={{ width: '100%', padding: '8px', border: '1px solid #e0e0e0', borderRadius: '4px' }}
+                >
+                  <option value="">All regions (site-wide)</option>
+                  {regions.map(r => (
+                    <option key={r.id} value={r.id}>{r.name}</option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label style={{ display: 'block', fontWeight: '600', marginBottom: '6px', fontSize: '13px' }}>Start Date</label>
                 <input
